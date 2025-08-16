@@ -98,6 +98,7 @@ public class CharacterFrame extends RealmSpeakInternalFrame implements ICharacte
 	protected RealmTurnPanel turnPanel;
 	protected GameOverPanel gameOverPanel;
 	protected AccessibleNavigationPanel accessibleNavigationPanel;
+	protected AccessibleCombatPanel accessibleCombatPanel;
 
 	/**
 	 * Sole constructor
@@ -392,6 +393,11 @@ public class CharacterFrame extends RealmSpeakInternalFrame implements ICharacte
 		// Navigation
 		if (accessibleNavigationPanel != null) {
 			accessibleNavigationPanel.updateDisplay();
+		}
+		
+		// Combat
+		if (accessibleCombatPanel != null) {
+			accessibleCombatPanel.updateDisplay();
 		}
 
 		updateCharLabel();
@@ -929,6 +935,7 @@ public class CharacterFrame extends RealmSpeakInternalFrame implements ICharacte
 		if (hostPrefs.isUsingQuests()) {
 			tabs.addTab(null, ImageCache.getIcon("tab/quest"), getQuestPanel(),"Quest");
 		}
+		tabs.addTab(null, ImageCache.getIcon("tab/record"), getAccessibleCombatPanel(),"Combat");
 		tabs.addTab(null, ImageCache.getIcon("tab/record"), getAccessibleNavigationPanel(),"Navigation");
 		tabs.addTab(null, ImageCache.getIcon("tab/chat"), getChatPanel(),"Chat");
 
@@ -2097,6 +2104,13 @@ public class CharacterFrame extends RealmSpeakInternalFrame implements ICharacte
 			accessibleNavigationPanel = new AccessibleNavigationPanel(character, gameHandler);
 		}
 		return accessibleNavigationPanel;
+	}
+
+	private AccessibleCombatPanel getAccessibleCombatPanel() {
+		if (accessibleCombatPanel == null) {
+			accessibleCombatPanel = new AccessibleCombatPanel(character, gameHandler);
+		}
+		return accessibleCombatPanel;
 	}
 
 	private CharacterChitPanel getChitPanel() {
