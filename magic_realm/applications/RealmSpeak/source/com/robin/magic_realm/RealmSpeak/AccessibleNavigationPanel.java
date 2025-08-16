@@ -12,6 +12,7 @@ import com.robin.magic_realm.components.ClearingDetail;
 import com.robin.magic_realm.components.TileComponent;
 import com.robin.magic_realm.components.RealmComponent;
 import com.robin.magic_realm.components.StateChitComponent;
+import com.robin.magic_realm.components.PathDetail;
 import com.robin.magic_realm.components.attribute.TileLocation;
 import com.robin.magic_realm.components.attribute.ColorMagic;
 import com.robin.magic_realm.components.swing.CenteredMapView;
@@ -265,7 +266,7 @@ public class AccessibleNavigationPanel extends JPanel {
 			// Get available moves (no fatigue required)
 			ArrayList<ClearingDetail> availableMoves = character.findAvailableClearingMoves();
 			for (ClearingDetail clearing : availableMoves) {
-				availableMovesModel.addElement(new ClearingOption(clearing, false));
+				availableMovesModel.addElement(new ClearingOption(clearing, false, character));
 			}
 			
 			// Get possible moves (fatigue required)
@@ -273,7 +274,7 @@ public class AccessibleNavigationPanel extends JPanel {
 			for (ClearingDetail clearing : possibleMoves) {
 				// Only add if not already in available moves
 				if (!availableMoves.contains(clearing)) {
-					possibleMovesModel.addElement(new ClearingOption(clearing, true));
+					possibleMovesModel.addElement(new ClearingOption(clearing, true, character));
 				}
 			}
 		}
@@ -539,9 +540,17 @@ public class AccessibleNavigationPanel extends JPanel {
 		CharacterActionControlManager acm = findActionControlManager();
 		System.out.println("DEBUG: findActionControlManager returned: " + (acm != null ? "found" : "null"));
 		if (acm != null) {
-			System.out.println("DEBUG: Calling recordExternalMoveAction with destination: " + destination);
-			acm.recordExternalMoveAction(destination);
-			System.out.println("DEBUG: recordExternalMoveAction completed");
+			// Check if a move action is already in progress
+			if (acm.isCurrentlyRecordingAction("M")) {
+				System.out.println("DEBUG: Move action already in progress, completing it directly");
+				acm.completeCurrentMoveAction(destination);
+			} else {
+				System.out.println("DEBUG: Starting and completing move action directly");
+				// For accessibility, we want to complete the entire move without map interaction
+				// First start the action, then immediately complete it
+				acm.recordExternalMoveAction(destination);
+			}
+			System.out.println("DEBUG: Move action completed");
 			updateDisplay(); // Refresh the display after move
 		} else {
 			System.out.println("DEBUG: Action control manager not found");
@@ -574,7 +583,7 @@ public class AccessibleNavigationPanel extends JPanel {
 		return null;
 	}
 	
-	private String getClearingTypeDescription(ClearingDetail clearing) {
+	private static String getClearingTypeDescription(ClearingDetail clearing) {
 		System.out.println("DEBUG: getClearingTypeDescription called for clearing " + clearing.getNum());
 		if (clearing.isNormal()) {
 			return "normal (open ground)";
@@ -591,24 +600,69 @@ public class AccessibleNavigationPanel extends JPanel {
 		}
 	}
 	
+	private static String getEdgeDescription(ClearingDetail edgeClearing, CharacterWrapper character) {
+		String edgeType = edgeClearing.getType();
+		// Edge clearings always lead off the map entirely - they're not connections to other tiles
+		return edgeType + " edge of map";
+	}
+	
+	private static String getPathDescription(ClearingDetail clearing, CharacterWrapper character) {
+		TileLocation currentLoc = character.getCurrentLocation();
+		if (currentLoc == null || currentLoc.clearing == null) {
+			return "";
+		}
+		
+		// Find the path connecting current location to this clearing
+		PathDetail connectingPath = currentLoc.clearing.getConnectingPath(clearing);
+		if (connectingPath != null) {
+			String pathType = connectingPath.getType();
+			if (pathType != null && !pathType.equals("normal")) {
+				return "via " + pathType + " path";
+			}
+		}
+		
+		return ""; // Normal path, don't mention it
+	}
+	
 	// Helper classes for list/combo box items
 	private static class ClearingOption {
 		public final ClearingDetail clearing;
 		public final boolean requiresFatigue;
+		public final CharacterWrapper character;
 		
-		public ClearingOption(ClearingDetail clearing, boolean requiresFatigue) {
+		public ClearingOption(ClearingDetail clearing, boolean requiresFatigue, CharacterWrapper character) {
 			this.clearing = clearing;
 			this.requiresFatigue = requiresFatigue;
+			this.character = character;
 		}
 		
 		@Override
 		public String toString() {
-			String desc = clearing.getParent().getTileName() + " clearing " + clearing.getNum() + 
-						  " (" + clearing.getType() + ")";
-			if (requiresFatigue) {
-				desc += " [Fatigue Required]";
+			StringBuilder desc = new StringBuilder();
+			
+			// Handle edge clearings specially
+			if (clearing.isEdge()) {
+				desc.append("Leave game via ");
+				desc.append(getEdgeDescription(clearing, character));
+			} else {
+				desc.append(clearing.getParent().getTileName());
+				desc.append(" clearing ").append(clearing.getNum());
+				
+				// Add clearing type description
+				String clearingType = getClearingTypeDescription(clearing);
+				desc.append(" (").append(clearingType).append(")");
+				
+				// Add path description
+				String pathDesc = getPathDescription(clearing, character);
+				if (!pathDesc.isEmpty()) {
+					desc.append(" - ").append(pathDesc);
+				}
 			}
-			return desc;
+			
+			if (requiresFatigue) {
+				desc.append(" [Fatigue Required]");
+			}
+			return desc.toString();
 		}
 	}
 	
